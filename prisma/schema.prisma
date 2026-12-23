@@ -1,0 +1,401 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id          String           @id @default(uuid())
+  name        String
+  email       String
+  password    String?
+  created_at  DateTime?        @default(now())
+  updated_at  DateTime?        @default(now())
+  lastchange  DateTime?
+  logincount  Int?             @default(0)
+  password2   String?
+  password3   String?
+  telefone1   String?
+  telefone2   String?
+  endereco    String?
+  login       String           @default("")
+  trocarsenha Boolean?
+  cep         String?
+  cidade      String?
+  cpf         String           @unique @default("")
+  estado      String?
+  nome        String?
+  pais        String?
+  sobrenome   String?
+  deleted     Boolean          @default(false)
+  complemento String?
+  numero      String?
+  empresa     UsuarioEmpresa[] @relation("usuarioempresa")
+  grupos      UsuarioGrupo[]   @relation("usuariogrupo")
+  tickets     Ticket[]         @relation("usuariorelation")
+  working     Ticket[]         @relation("workingrelation")
+
+  @@map("users")
+}
+
+model Category {
+  id         String             @id @default(uuid())
+  name       String
+  created_at DateTime?          @default(now())
+  updated_at DateTime?          @default(now())
+  empresas   EmpresaCategoria[] @relation("empresacategoria")
+  product    Product[]
+
+  @@map("categories")
+}
+
+model EmpresaCategoria {
+  id           String    @id @default(uuid())
+  created_at   DateTime? @default(now())
+  categoria_id String
+  empresa_id   String
+  categorias   Category  @relation("empresacategoria", fields: [categoria_id], references: [id], onDelete: Cascade)
+  empresas     Empresas  @relation("categoriaempresa", fields: [empresa_id], references: [id], onDelete: Cascade)
+
+  @@map("empresacategoria")
+}
+
+model Product {
+  id             String             @id @default(uuid())
+  name           String?
+  price          String?
+  description    String?
+  banner         String?
+  created_at     DateTime?          @default(now())
+  updated_at     DateTime?          @default(now())
+  category_id    String
+  originalbanner String?
+  status         String?            @default("CRIADO")
+  ticket_id      String?
+  prices         PriceProduct[]
+  precointernet  Decimal            @default(0)
+  pesoestimado   Decimal            @default(0)
+  pesoreal       Decimal            @default(0)
+  mensagens      MensagensProduct[]
+  category       Category           @relation(fields: [category_id], references: [id])
+  ticket         Ticket?            @relation(fields: [ticket_id], references: [id])
+
+  @@map("products")
+}
+
+model PriceProduct {
+  id String @id @default(uuid())
+
+  product_id String
+  product    Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  nivel      Int
+  price      Decimal
+
+  created_at DateTime? @default(now())
+  updated_at DateTime? @default(now())
+
+  @@map("priceproduct")
+}
+
+model Ticket {
+  id             String            @id @default(uuid())
+  numero         Int               @default(autoincrement())
+  descricao      String?
+  banner         String?
+  created_at     DateTime?         @default(now())
+  originalbanner String?
+  usuario_id     String
+  working_id     String?
+  status         String?           @default("CRIADO")
+  mensagens      MensagensTicket[]
+  produtos       Product[]
+  usuarios       User              @relation("usuariorelation", fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  working        User?             @relation("workingrelation", fields: [working_id], references: [id])
+
+  @@map("ticket")
+}
+
+model MensagensTicket {
+  id         String    @id @default(uuid())
+  created_at DateTime? @default(now())
+  mensagem   String?
+  ticket_id  String
+  ticket     Ticket    @relation(fields: [ticket_id], references: [id], onDelete: Cascade)
+
+  @@map("mensagensticket")
+}
+
+model MensagensProduct {
+  id         String    @id @default(uuid())
+  created_at DateTime? @default(now())
+  mensagem   String?
+  produto_id String
+  produto    Product   @relation(fields: [produto_id], references: [id], onDelete: Cascade)
+
+  @@map("mensagensproduct")
+}
+
+model UsuarioGrupo {
+  id         String   @id @default(uuid())
+  created_at DateTime @default(now())
+  user_id    String
+  grupo_id   String
+  grupo      Grupo    @relation("grupousuario", fields: [grupo_id], references: [id], onDelete: Cascade)
+  usuario    User     @relation("usuariogrupo", fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("usuariosgrupos")
+}
+
+model Grupo {
+  id              String                @id @default(uuid())
+  nome            String
+  created_at      DateTime              @default(now())
+  funcionalidades FuncionalidadeGrupo[]
+  usuariosGrupo   UsuarioGrupo[]        @relation("grupousuario")
+
+  @@map("grupo")
+}
+
+model FuncionalidadeGrupo {
+  id                String          @id @default(uuid())
+  grupo_id          String
+  funcionalidade_id String
+  created_at        DateTime        @default(now())
+  funcionalidade    Funcionalidades @relation(fields: [funcionalidade_id], references: [id])
+  grupos            Grupo           @relation(fields: [grupo_id], references: [id], onDelete: Cascade)
+
+  @@map("funcionalidadesgrupo")
+}
+
+model Funcionalidades {
+  id                    String                @id @default(uuid())
+  nome                  String
+  created_at            DateTime              @default(now())
+  super                 Boolean?
+  descricao             String?
+  gruposfuncionalidades FuncionalidadeGrupo[]
+  rotas                 Permissoes[]
+
+  @@map("funcionalidades")
+}
+
+model Permissoes {
+  id                String          @id @default(uuid())
+  rota              String
+  funcionalidade_id String
+  created_at        DateTime        @default(now())
+  funcionalidade    Funcionalidades @relation(fields: [funcionalidade_id], references: [id])
+
+  @@map("permissoes")
+}
+
+model Empresas {
+  id             String    @id @default(uuid())
+  nomefantasia   String?
+  razaosocial    String?
+  cnpj           String?
+  inscrestadual  String?
+  inscrmunicipal String?
+  endereco       String?
+  bairro         String?
+  cidade         String?
+  estado         String?
+  cep            String?
+  telefone       String?
+  telefone2      String?
+  deleted        Boolean?
+  created_at     DateTime? @default(now())
+  updated_at     DateTime? @default(now())
+  complemento    String?
+  numero         String?
+  pais           String?
+  tier_id        String?
+  habilitada     Boolean?  @default(true)
+  tier           Tiers?    @relation(fields: [tier_id], references: [id])
+  nivel          Int?
+
+  empresapai_id   String?
+  categorias      EmpresaCategoria[] @relation("categoriaempresa")
+  empresapai      Empresas?          @relation("SubsidiaryParent", fields: [empresapai_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subsidiaries    Empresas[]         @relation("SubsidiaryParent")
+  tipoEmpresa     EmpresaTipo[]      @relation("tipoempresa")
+  usuariosEmpresa UsuarioEmpresa[]   @relation("empresausuario")
+  contratos       Contratos[]
+
+  @@map("empresas")
+}
+
+model Contratos {
+  id         String    @id @default(uuid())
+  numero     Int       @default(autoincrement())
+  empresa_id String
+  descricao  String
+  created_at DateTime? @default(now())
+  updated_at DateTime? @default(now())
+  vencimento DateTime
+  ativo      Boolean
+  empresa    Empresas  @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("contratos")
+}
+
+model Tiers {
+  id            String  @id @default(uuid())
+  nome          String
+  multiplicador Decimal
+
+  tierempresa Empresas[]
+
+  @@map("tiers")
+}
+
+model TipoEmpresa {
+  id          String        @id @default(uuid())
+  nome        String
+  created_at  DateTime      @default(now())
+  externo     Boolean?      @default(false)
+  tipoempresa EmpresaTipo[] @relation("tipoempresa")
+
+  @@map("tipoempresa")
+}
+
+model EmpresaTipo {
+  id         String      @id @default(uuid())
+  created_at DateTime    @default(now())
+  tipo_id    String
+  empresa_id String
+  empresa    Empresas    @relation("tipoempresa", fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tipo       TipoEmpresa @relation("tipoempresa", fields: [tipo_id], references: [id], onDelete: Cascade)
+
+  @@map("empresatipo")
+}
+
+model UsuarioEmpresa {
+  id         String   @id @default(uuid())
+  created_at DateTime @default(now())
+  user_id    String
+  empresa_id String
+  empresa    Empresas @relation("empresausuario", fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario    User     @relation("usuarioempresa", fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("usuariosempresas")
+}
+
+model LlavesCifrado {
+  id String @id @default(uuid())
+
+  label     String
+  type       Int
+  kcv        String?
+ // value      String?   // agora so no hsm
+  qty        Int
+  components components[]
+  created_at DateTime     @default(now())
+  algoritmo  algoritmos   @relation(fields: [type], references: [id])
+  sign            Boolean @default(false)
+  encrypt         Boolean @default(false)
+  decrypt         Boolean @default(false)
+  wrap            Boolean @default(false)
+  unwrap          Boolean @default(false)
+  signdata        Boolean @default(false)
+  derive          Boolean @default(true)
+
+  @@map("llavescifrado")
+}
+
+model components {
+  id              String        @id @default(uuid())
+  value           String
+  kcv             String?
+  number          Int
+  llavecifrado_id String
+  llave           LlavesCifrado @relation(fields: [llavecifrado_id], references: [id], onDelete: Cascade)
+
+  //funcoes
+
+
+  @@map("components")
+}
+
+model algoritmos {
+  id        Int             @id @default(autoincrement())
+  algoritmo String
+  keylen    Int
+  mechanism Int?           
+  enabled   Boolean       @default(false)
+  llaves    LlavesCifrado[]
+
+  @@map("algoritmos")
+}
+
+model jobs {
+  id           String    @id @default(uuid())
+  status_id    Int
+  printer_id   String
+  readmag      Boolean   @default(false)
+  hopper       Int       @default(1)
+  dataneeded   Boolean   @default(false)
+  printdata    String?
+  returnstring String?
+  printer      printers  @relation(fields: [printer_id], references: [id])
+  status       statusJob @relation(fields: [status_id], references: [id])
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now())
+
+  @@map("jobs")
+}
+
+model printers {
+  id              String            @id @default(uuid())
+  controller_id   String
+  status_id       Int               @default(0)
+  identificator   String            @unique
+  printdevicename String
+  manufacturer    String?
+  modelo          String?
+  ribbon          Decimal           @default(0)
+  duplex          Boolean           @default(false)
+  chip            Boolean           @default(false)
+  bandamagnetica  Boolean           @default(false)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @default(now())
+  pooled_at       DateTime          @default(now())
+  jobs            jobs[]
+  status          statusPrinter     @relation(fields: [status_id], references: [id])
+  controler       machinecontroller @relation(fields: [controller_id], references: [id], onDelete: Cascade)
+
+  @@unique([controller_id, printdevicename])
+  @@map("printers")
+}
+
+model machinecontroller {
+  id          String     @id @default(uuid())
+  hostname    String
+  description String?
+  ip          String?
+  created_at  DateTime   @default(now())
+  printlist   printers[]
+
+  @@map("machinecontroller")
+}
+
+model statusJob {
+  id     Int    @id
+  status String
+
+  job jobs[]
+
+  @@map("statusjob")
+}
+
+model statusPrinter {
+  id     Int    @id
+  status String
+
+  printers printers[]
+
+  @@map("statusprinter")
+}

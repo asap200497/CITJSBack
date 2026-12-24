@@ -146,11 +146,67 @@ export const llavesService = {
 
     },
     create: async (data: any) => {
-
-        const registro = await prisma.llavesCifrado.create({
-            data
+        console.log(data)
+        const {random,  ...restdata} = data;
+        const key = await prisma.llavesCifrado.create({
+           data: {
+            ...restdata }
         });
-        return (registro);
+        const algoritimo =await prisma.algoritmos.findUnique({ where: {id: key.type}});
+        console.log(random)
+        if (random) {
+            const slot = hsmService.getSlotByTokenLabel(process.env.PKCS11_TOKEN_LABEL);
+            const session = hsmService.openSession(slot);
+            try {
+
+                hsmService.login(session, process.env.PKCS11_TOKEN_USERPASSW);
+
+                 const keyId = crypto.randomBytes(16);
+
+                const keyHandle = hsmService.generateSymmetricKey(
+                 session,
+                    {
+                        label: key.label,
+                        id: Buffer.from(key.id.replace(/-/g, ""), "hex"),
+
+                        algoritmo: algoritimo.algoritmo,
+                        keylen: algoritimo.keylen,
+                        mechanism: algoritimo.mechanism,
+            
+                        sign: key.sign,
+                        verify: key.verify,
+                        encrypt: key.encrypt,
+                        decrypt: key.decrypt,
+                        wrap: key.wrap,
+                        unwrap: key.unwrap,
+                        derive: key.derive,
+                        sensitive: key.sensitive,
+                        extractable: key.extractable,
+                        private: key.private
+                    }
+            );
+            const kcv = hsmService.calculateKCVFromHSM(
+                session,
+                keyHandle,
+                algoritimo.algoritmo
+            );
+            await prisma.llavesCifrado.update({
+                where: {
+                    id: key.id
+                },
+                data: {
+                    kcv: kcv
+                }
+            });
+
+
+            } finally {
+
+                 hsmService.closeSession(session);
+            }
+  
+        } 
+        return (key);
     },
     createkey: async (id: string, data: any) => {
         const key = await prisma.llavesCifrado.findFirst({ where: { id } });
@@ -166,14 +222,14 @@ export const llavesService = {
             ultimo = (await lastcomponent).number + 1;
         }
         const { value, ...restdados } = data;
-        const { kcv, valuebase64 } = await calculateKCVFromMultilineHex(value);
+       // const { kcv, valuebase64 } = await calculateKCVFromMultilineHex(value);
 
         const registro = await prisma.components.create({
             data: {
                 llavecifrado_id: id,
                 number: ultimo,
-                valuebase64,
-                kcv,
+            //    valuebase64,
+            //    kcv,
                 ...restdados
             }
         });
@@ -199,6 +255,8 @@ export const llavesService = {
 
             hsmService.deleteKey(session, id);
 
+        } catch{
+                console.log("sem chave no HSM")
         } finally {
 
             hsmService.closeSession(session);
@@ -223,9 +281,13 @@ export const llavesService = {
                 decrypt: true,
                 encrypt: true,
                 sign: true,
+                verify: true,
                 wrap: true, 
                 unwrap: true,
                 derive: true,
+                private: true,
+                extractable: true,
+                sensitive: true,
                 algoritmo: {
                     select: {
                         algoritmo: true,
@@ -241,7 +303,7 @@ export const llavesService = {
                 }
             }
         });
-        console.log(key);
+
         const cont = key._count.components;
         if (cont < (key.qty - 1)) {
             const ret = await prisma.components.create({
@@ -285,16 +347,15 @@ export const llavesService = {
             mechanism: key.algoritmo.mechanism,
   
             sign: key.sign,
-            verify: false,
+            verify: key.verify,
             encrypt: key.encrypt,
             decrypt: key.decrypt,
             wrap: key.wrap,
             unwrap: key.unwrap,
             derive: key.derive,
-
-            sensitive: true,
-            extractable: false,
-            private: true
+            sensitive: key.sensitive,
+            extractable: key.extractable,
+            private: key.private
         }, buffer
     );
 
@@ -302,10 +363,10 @@ export const llavesService = {
     console.log("Key ID:", keyId.toString("hex"));
     console.log("Key Handle:", keyHandle);
 
-} finally {
+    } finally {
 
-    hsmService.closeSession(session);
-}
+        hsmService.closeSession(session);
+    }
         
         await prisma.llavesCifrado.update({ where: { id: key_id }, 
             data: { //value: newkey.valuebase64, 

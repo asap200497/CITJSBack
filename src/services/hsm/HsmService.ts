@@ -539,6 +539,65 @@ public findKeyById(
         console.log(`HSM key deleted: ${uuid}`);
     }
 
+
+public calculateKCVFromHSM(
+    session: Buffer,
+    keyHandle: Buffer,
+    algoritmo: string
+): string {
+
+    this.checkInitialized();
+
+    let mechanism: number;
+    let blockSize: number;
+
+    switch (algoritmo.toUpperCase()) {
+
+        case "DES":
+            mechanism = pkcs11js.CKM_DES_ECB;
+            blockSize = 8;
+            break;
+
+        case "DES2":
+        case "DES3":
+            mechanism = pkcs11js.CKM_DES3_ECB;
+            blockSize = 8;
+            break;
+
+        case "AES128":
+        case "AES192":
+        case "AES256":
+            mechanism = pkcs11js.CKM_AES_ECB;
+            blockSize = 16;
+            break;
+
+        default:
+            throw new Error(
+                `KCV not supported for ${algoritmo}`
+            );
+    }
+
+    const zeroBlock = Buffer.alloc(blockSize, 0);
+
+    this.pkcs11.C_EncryptInit(
+        session,
+        { mechanism },
+        keyHandle
+    );
+
+    const encrypted = this.pkcs11.C_Encrypt(
+        session,
+        zeroBlock,
+        Buffer.alloc(blockSize)
+    );
+
+    return encrypted
+        .subarray(0, 3)
+        .toString("hex")
+        .toUpperCase();
+}
+
+
 }
 
 export const hsmService = new HsmService();

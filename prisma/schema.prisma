@@ -300,9 +300,13 @@ model LlavesCifrado {
   decrypt         Boolean @default(false)
   wrap            Boolean @default(false)
   unwrap          Boolean @default(false)
-  signdata        Boolean @default(false)
+  verify          Boolean @default(false)
   derive          Boolean @default(true)
 
+  private         Boolean @default(false)
+  sensitive       Boolean @default(false)
+  extractable     Boolean @default(false)
+  
   @@map("llavescifrado")
 }
 

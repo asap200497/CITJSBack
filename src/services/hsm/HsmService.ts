@@ -352,11 +352,7 @@ public generateSymmetricKey(
         },
         template
     );
-
-    console.log(
-        `HSM key generated: ${key.label}`
-    );
-
+        
     return keyHandle;
 }
 
@@ -539,65 +535,29 @@ public findKeyById(
         console.log(`HSM key deleted: ${uuid}`);
     }
 
-
 public calculateKCVFromHSM(
     session: Buffer,
-    keyHandle: Buffer,
-    algoritmo: string
-): string {
+    keyHandle: Buffer
+): string | null {
 
     this.checkInitialized();
 
-    let mechanism: number;
-    let blockSize: number;
+    const attributes = this.pkcs11.C_GetAttributeValue(
+        session,
+        keyHandle,
+        [
+            { type: pkcs11js.CKA_CHECK_VALUE }
+        ]
+    );
 
-    switch (algoritmo.toUpperCase()) {
+    const value = attributes[0]?.value;
 
-        case "DES":
-            mechanism = pkcs11js.CKM_DES_ECB;
-            blockSize = 8;
-            break;
-
-        case "DES2":
-        case "DES3":
-            mechanism = pkcs11js.CKM_DES3_ECB;
-            blockSize = 8;
-            break;
-
-        case "AES128":
-        case "AES192":
-        case "AES256":
-            mechanism = pkcs11js.CKM_AES_ECB;
-            blockSize = 16;
-            break;
-
-        default:
-            throw new Error(
-                `KCV not supported for ${algoritmo}`
-            );
+    if (!Buffer.isBuffer(value) || value.length === 0) {
+        return null;
     }
 
-    const zeroBlock = Buffer.alloc(blockSize, 0);
-
-    this.pkcs11.C_EncryptInit(
-        session,
-        { mechanism },
-        keyHandle
-    );
-
-    const encrypted = this.pkcs11.C_Encrypt(
-        session,
-        zeroBlock,
-        Buffer.alloc(blockSize)
-    );
-
-    return encrypted
-        .subarray(0, 3)
-        .toString("hex")
-        .toUpperCase();
+    return value.toString("hex").toUpperCase();
 }
-
-
 }
 
 export const hsmService = new HsmService();

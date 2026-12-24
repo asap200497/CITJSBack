@@ -161,13 +161,13 @@ export const llavesService = {
 
                 hsmService.login(session, process.env.PKCS11_TOKEN_USERPASSW);
 
-                 const keyId = crypto.randomBytes(16);
+                const keyId = hsmService.uuidToKeyId(key.id);
 
                 const keyHandle = hsmService.generateSymmetricKey(
                  session,
                     {
                         label: key.label,
-                        id: Buffer.from(key.id.replace(/-/g, ""), "hex"),
+                        id: keyId,
 
                         algoritmo: algoritimo.algoritmo,
                         keylen: algoritimo.keylen,

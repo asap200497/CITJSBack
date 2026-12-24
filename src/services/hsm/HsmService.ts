@@ -1,6 +1,7 @@
 
 import * as pkcs11js from "pkcs11js";
 import { GenerateKeyParams } from "./HsmTypes"
+import { mergeConfig } from "axios";
  
 class HsmService {
 
@@ -221,7 +222,7 @@ public getKeyGenerationCapabilities(slot: Buffer) {
                 result.push({
                     name: `${algorithm.name}${size}`,
                     mechanism: algorithm.mechanism,
-                    size: size
+                    size: mechanismSize
                 });
             }
         }
@@ -267,7 +268,7 @@ public generateSymmetricKey(
 
     let keyType: number;
 
-    console.log(key)
+
 
     switch (key.algoritmo.toUpperCase()) {
 

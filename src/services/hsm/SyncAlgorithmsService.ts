@@ -12,7 +12,6 @@ class SyncAlgorithmsService {
         const algorithms =
             await prismaClient.algoritmos.findMany();
 
-
         const updates = algorithms.map(algorithm => {
 
             const enabled = capabilities.some(capability =>

@@ -10,7 +10,7 @@ export async function calculateKCVFromBuffer(keyBuffer: Buffer) {
 
     const zeroKey = Buffer.alloc(keyBuffer.length, 0x00);
     let kcv = ""; 
-    console.log("tamanho",keyBuffer.length)
+
     let cipherKey: Buffer = keyBuffer;
     if (keyBuffer.length == 8 ||keyBuffer.length == 16 || keyBuffer.length == 24) {
         const iv = Buffer.alloc(8, 0x00);
@@ -36,7 +36,7 @@ export async function calculateKCVFromBuffer(keyBuffer: Buffer) {
 
         }
         // Create cipher
-        console.log("keybuffer len", keyBuffer.length)
+    
 
         const cipher = crypto.createCipheriv("des-ede3", cipherKey, null);
   
@@ -146,14 +146,14 @@ export const llavesService = {
 
     },
     create: async (data: any) => {
-        console.log(data)
+
         const {random,  ...restdata} = data;
         const key = await prisma.llavesCifrado.create({
            data: {
             ...restdata }
         });
         const algoritimo =await prisma.algoritmos.findUnique({ where: {id: key.type}});
-        console.log(random)
+   
         if (random) {
             const slot = hsmService.getSlotByTokenLabel(process.env.PKCS11_TOKEN_LABEL);
             const session = hsmService.openSession(slot);
@@ -185,10 +185,11 @@ export const llavesService = {
                         private: key.private
                     }
             );
+            
             const kcv = hsmService.calculateKCVFromHSM(
                 session,
                 keyHandle,
-                algoritimo.algoritmo
+                //algoritimo.algoritmo
             );
             await prisma.llavesCifrado.update({
                 where: {
@@ -266,7 +267,7 @@ export const llavesService = {
         })
     },
     kcvcalc: async (bytes: string) => {
-        console.log(bytes)
+
         return ((await calculateKCVFromMultilineHex(bytes)).kcv);
     },
     addcomponent: async (key_id: string, bytes: string) => {
@@ -359,9 +360,7 @@ export const llavesService = {
         }, buffer
     );
 
-    console.log("Key created successfully");
-    console.log("Key ID:", keyId.toString("hex"));
-    console.log("Key Handle:", keyHandle);
+
 
     } finally {
 

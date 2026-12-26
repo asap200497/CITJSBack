@@ -2,7 +2,9 @@
 import * as pkcs11js from "pkcs11js";
 import { GenerateKeyParams } from "./HsmTypes"
 import { mergeConfig } from "axios";
- 
+ import { createHash } from "node:crypto";
+
+
 class HsmService {
 
     private pkcs11 = new pkcs11js.PKCS11();
@@ -469,7 +471,41 @@ public importSymmetricKey(
         return keyHandle;
     }
 
-    
+        public findKeyByLabel(
+            session: Buffer,
+            label: string
+        ): Buffer {
+
+            this.checkInitialized();
+
+            this.pkcs11.C_FindObjectsInit(session, [
+                {
+                    type: pkcs11js.CKA_LABEL,
+                    value: label
+                },
+                {
+                    type: pkcs11js.CKA_CLASS,
+                    value: pkcs11js.CKO_SECRET_KEY
+                }
+            ]);
+
+            try {
+                const objects = this.pkcs11.C_FindObjects(session, 2);
+
+                if (objects.length === 0) {
+                    throw new Error(`Key not found: ${label}`);
+                }
+
+                if (objects.length > 1) {
+                    throw new Error(`Duplicate key label: ${label}`);
+                }
+
+                return objects[0];
+
+            } finally {
+                this.pkcs11.C_FindObjectsFinal(session);
+            }
+        }
 public findKeyById(
     session: Buffer,
     id: Buffer,
@@ -558,6 +594,223 @@ public calculateKCVFromHSM(
 
     return value.toString("hex").toUpperCase();
 }
+ public deriveSymmetricKey(
+        session: Buffer,
+        masterKeyHandle: Buffer,
+        context: Buffer,
+        extractable: boolean = false,
+        sensitive: boolean = true
+    ): Buffer {
+
+                this.checkInitialized();
+
+                const info = this.getKeyInfo(session, masterKeyHandle);
+
+                if (!info.derive) {
+                    throw new Error("Master key does not permit derivation");
+                }
+
+                const requiredLength =
+                    Math.ceil(info.keyLength / info.blockSize) *
+                    info.blockSize;
+
+                const derivationData = createHash("sha256")
+                    .update(context)
+                    .digest()
+                    .subarray(0, requiredLength);
+
+                console.log("Master key information:", info);
+
+                const template: pkcs11js.Template = [
+
+                    { type: pkcs11js.CKA_CLASS, value: pkcs11js.CKO_SECRET_KEY },
+                    { type: pkcs11js.CKA_KEY_TYPE, value: info.keyType },
+                    { type: pkcs11js.CKA_LABEL, value: "TEMP_DERIVED_KEY" },
+
+                    { type: pkcs11js.CKA_TOKEN, value: false },
+                    { type: pkcs11js.CKA_PRIVATE, value: true },
+                    { type: pkcs11js.CKA_SENSITIVE, value: sensitive },
+                    { type: pkcs11js.CKA_EXTRACTABLE, value: extractable },
+                    { type: pkcs11js.CKA_ENCRYPT, value: true },
+                    { type: pkcs11js.CKA_DECRYPT, value: true },
+                    { type: pkcs11js.CKA_SIGN, value: false },
+                    { type: pkcs11js.CKA_VERIFY, value: false },
+                    { type: pkcs11js.CKA_WRAP, value: false },
+                    { type: pkcs11js.CKA_UNWRAP, value: false },
+                    { type: pkcs11js.CKA_DERIVE, value: false }
+                ];
+
+                if (info.keyType === pkcs11js.CKK_AES) {
+                    template.push({
+                        type: pkcs11js.CKA_VALUE_LEN,
+                        value: info.keyLength
+                    });
+                }
+
+                const parameter = {
+                    type: info.parameterType,
+                    iv: Buffer.alloc(info.blockSize, 0),
+                    data: derivationData
+                };
+
+                return this.pkcs11.C_DeriveKey(
+                    session,
+                    {
+                        mechanism: info.mechanism,
+                        parameter
+                    },
+                    masterKeyHandle,
+                    template
+                );
+}
+
+    public getKeyInfo(
+    session: Buffer,
+    keyHandle: Buffer
+) {
+
+    this.checkInitialized();
+
+    const attributes = this.pkcs11.C_GetAttributeValue(
+                session,
+                keyHandle,
+                [
+                    { type: pkcs11js.CKA_KEY_TYPE },
+                    { type: pkcs11js.CKA_DERIVE }
+                ]
+            );
+
+            const keyType = attributes[0].value.readUInt32LE(0);
+            const derive = attributes[1].value[0] !== 0;
+
+            let algoritmo: string;
+            let keyLength: number;
+            let blockSize: number;
+            let mechanism: number;
+            let parameterType: number;
+
+            switch (keyType) {
+
+                case pkcs11js.CKK_DES:
+
+                    algoritmo = "DES";
+                    keyLength = 8;
+                    blockSize = 8;
+                    mechanism = pkcs11js.CKM_DES_CBC_ENCRYPT_DATA;
+                    parameterType = pkcs11js.CK_PARAMS_DES_CBC_ENCRYPT_DATA;
+                    break;
+
+                case pkcs11js.CKK_DES2:
+
+                    algoritmo = "DES2";
+                    keyLength = 16;
+                    blockSize = 8;
+                    mechanism = pkcs11js.CKM_DES3_CBC_ENCRYPT_DATA;
+                    parameterType = pkcs11js.CK_PARAMS_DES_CBC_ENCRYPT_DATA;
+                    break;
+
+                case pkcs11js.CKK_DES3:
+
+                    algoritmo = "DES3";
+                    keyLength = 24;
+                    blockSize = 8;
+                    mechanism = pkcs11js.CKM_DES3_CBC_ENCRYPT_DATA;
+                    parameterType = pkcs11js.CK_PARAMS_DES_CBC_ENCRYPT_DATA;
+                    break;
+
+                case pkcs11js.CKK_AES: {
+
+                    const lengthAttribute = 
+                        this.pkcs11.C_GetAttributeValue(
+                            session,
+                            keyHandle,
+                            [{ type: pkcs11js.CKA_VALUE_LEN }]
+                        );
+
+                    keyLength = lengthAttribute[0].value.readUInt32LE(0);
+
+                    if (![16, 24, 32].includes(keyLength)) {
+                        throw new Error(`Invalid AES key length: ${keyLength}`);
+                    }
+
+                    algoritmo = `AES${keyLength * 8}`;
+                    blockSize = 16;
+                    mechanism = pkcs11js.CKM_AES_CBC_ENCRYPT_DATA;
+                    parameterType = pkcs11js.CK_PARAMS_AES_CBC;
+                    break;
+                }
+
+                default:
+                    throw new Error(`Unsupported key type: ${keyType}`);
+            }
+
+            return {
+                algoritmo,
+                keyType,
+                keyLength,
+                blockSize,
+                mechanism,
+                parameterType,
+                derive
+            };
+        }
+
+        public getKeyValue(
+            session: Buffer,
+            keyHandle: Buffer
+        ): Buffer {
+
+            this.checkInitialized();
+
+            const attributes = this.pkcs11.C_GetAttributeValue(
+                session,
+                keyHandle,
+                [
+                    { type: pkcs11js.CKA_VALUE }
+                ]
+            );
+
+            const value = attributes[0]?.value;
+
+            if (!Buffer.isBuffer(value) || value.length === 0) {
+                throw new Error("Key value is not accessible");
+            }
+
+            return value;
+        }
+        public wrapKey(
+            session: Buffer,
+            wrappingKeyHandle: Buffer,
+            targetKeyHandle: Buffer
+        ): Buffer {
+
+            this.checkInitialized();
+
+            const wrappedKey = this.pkcs11.C_WrapKey(
+                session,
+                {
+                    mechanism: pkcs11js.CKM_AES_KEY_WRAP
+                },
+                wrappingKeyHandle,
+                targetKeyHandle,
+                Buffer.alloc(512)
+            );
+
+            return wrappedKey;
+        }
+        
+        public destroyKeyByHandle(
+            session: Buffer,
+            keyHandle: Buffer
+        ): void {
+
+            this.checkInitialized();
+
+            this.pkcs11.C_DestroyObject(session, keyHandle);
+        }
+        
+
+
 }
 
 export const hsmService = new HsmService();

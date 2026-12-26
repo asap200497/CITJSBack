@@ -30,6 +30,8 @@ import { ListProductsController } from './controllers/product/ListProductsContro
 import { ListProductsControllerStatus } from './controllers/product/ListProductsControllerStatus'
 import { GetProductController } from './controllers/product/GetProductController'
 
+import { crytoControler} from "./controllers/cryptoController"
+
 import { tiersController } from './controllers/configController'
 import { dashboardController } from "./controllers/dashboard"
 
@@ -123,7 +125,7 @@ router.post('/usuario/related', new CreateRelatedUserController().handle);
 router.patch('/usuario/:id', new UpdateUserController().handle);
 router.delete('/usuario/:id', userController.delete);
 router.delete('/usuario/related/:id', userController.delete);
-
+router.get('/crypto/derive', crytoControler.derivekey);
 // -- ROTAS CATEGORIA
 
 router.post('/category', new AddCategoryController().handle);
